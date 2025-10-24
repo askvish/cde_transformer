@@ -1,0 +1,208 @@
+openapi: 3.0.0
+info:
+  title: CDE Transformer API
+  description: Microservice for aggregating file metadata from multiple Construction Data Environment (CDE) providers
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: support@example.com
+
+servers:
+  - url: http://localhost:3000
+    description: Development server
+  - url: https://api.example.com
+    description: Production server
+
+paths:
+  /health:
+    get:
+      summary: Health check endpoint
+      tags:
+        - System
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  timestamp:
+                    type: string
+                    format: date-time
+
+  /v1/files:
+    get:
+      summary: Get aggregated files from multiple CDE providers
+      description: Fetches and aggregates file metadata from specified CDE providers, removes duplicates, and returns a unified response sorted by update time
+      tags:
+        - Files
+      parameters:
+        - name: providers
+          in: query
+          required: true
+          description: Comma-separated list of CDE provider names
+          schema:
+            type: string
+            example: bim360,procore
+          examples:
+            single:
+              value: bim360
+              summary: Single provider
+            multiple:
+              value: bim360,procore,viewpoint
+              summary: Multiple providers
+            all:
+              value: bim360,procore,viewpoint,trimble,accnoex
+              summary: All providers
+        - name: project
+          in: query
+          required: true
+          description: Project identifier
+          schema:
+            type: string
+            example: proj-12345
+      responses:
+        "200":
+          description: Successfully aggregated files
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FilesResponse"
+        "400":
+          description: Invalid request parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+components:
+  schemas:
+    UnifiedFile:
+      type: object
+      required:
+        - source
+        - projectId
+        - fileId
+        - name
+        - version
+        - size
+        - downloadUrl
+        - updatedAt
+      properties:
+        source:
+          type: string
+          enum: [bim360, procore, viewpoint, trimble, accnoex]
+          description: Source CDE provider
+        projectId:
+          type: string
+          description: Project identifier
+          example: proj-12345
+        fileId:
+          type: string
+          description: Unique file identifier from source provider
+          example: urn:adsk.wipprod:fs.file:vf.abc123
+        name:
+          type: string
+          description: File name
+          example: Floor-Plan-Rev-A.rvt
+        version:
+          type: string
+          description: File version
+          example: "3"
+        size:
+          type: integer
+          description: File size in bytes
+          example: 5242880
+        downloadUrl:
+          type: string
+          format: uri
+          description: URL to download the file
+          example: https://developer.api.autodesk.com/oss/v2/buckets/...
+        updatedAt:
+          type: string
+          format: date-time
+          description: Last update timestamp (ISO 8601)
+          example: "2025-07-04T16:21:00Z"
+
+    ProviderSummary:
+      type: object
+      required:
+        - source
+        - count
+        - success
+      properties:
+        source:
+          type: string
+          enum: [bim360, procore, viewpoint, trimble, accnoex]
+        count:
+          type: integer
+          description: Number of files returned from this provider
+          example: 150
+        success:
+          type: boolean
+          description: Whether the provider request succeeded
+        error:
+          type: string
+          description: Error message if request failed
+          example: Authentication failed
+
+    FilesResponse:
+      type: object
+      required:
+        - files
+        - total
+        - duration
+        - providers
+      properties:
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/UnifiedFile"
+          description: Aggregated and deduplicated files from all providers
+        total:
+          type: integer
+          description: Total number of files returned
+          example: 450
+        duration:
+          type: integer
+          description: Request processing time in milliseconds
+          example: 187
+        providers:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderSummary"
+          description: Summary of results from each provider
+
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          description: Error message
+          example: Missing or invalid "providers" query parameter
+        validProviders:
+          type: array
+          items:
+            type: string
+          description: List of valid provider names (only for invalid provider errors)
+        example:
+          type: string
+          description: Example of correct usage
+
+tags:
+  - name: System
+    description: System health and status endpoints
+  - name: Files
+    description: File aggregation endpoints
